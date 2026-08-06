@@ -1,12 +1,18 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+type Eip1193Provider = {
+  isMetaMask?: boolean;
+  request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
+  on?: (event: string, listener: (...args: unknown[]) => void) => void;
+  removeListener?: (event: string, listener: (...args: unknown[]) => void) => void;
+};
 
 declare global {
   interface Window {
-    ethereum?: {
-      request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
-    };
+    ethereum?: Eip1193Provider & { providers?: Eip1193Provider[] };
+    bitkeep?: { ethereum?: Eip1193Provider };
   }
 }
 
@@ -16,14 +22,31 @@ type QuoteResult = {
   fee: string;
   eta: string;
   topup: string;
+  topupCost: string;
+  sourceGas: string;
+  quotedAt: number;
+  expiresAt: number;
   steps: Array<{ title: string; description: string }>;
   source: "relay" | "fallback";
 };
 
+type WalletName = "MetaMask" | "Bitget Wallet";
+
 const DEMO_ADDRESS = "0x000000000000000000000000000000000000dEaD";
+const BASE_CHAIN_ID = "0x2105";
+const DEMO_STAGES = [
+  { title: "Quote confirmed", description: "The latest Base → Monad route is locked for this simulation." },
+  { title: "Permit prepared", description: "An exact-amount USDC authorization is prepared without spending ETH." },
+  { title: "Solver accepted", description: "A solver sponsors the source-chain execution and submits the route." },
+  { title: "Destination fulfilled", description: "USDC and a small MON gas top-up are delivered on Monad." },
+];
 
 function shortAddress(address: string) {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
+}
+
+function formatTime(timestamp: number) {
+  return new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(timestamp);
 }
 
 export default function Home() {
@@ -32,29 +55,81 @@ export default function Home() {
   const [quote, setQuote] = useState<QuoteResult | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [message, setMessage] = useState("");
+  const [walletMenuOpen, setWalletMenuOpen] = useState(false);
+  const [walletName, setWalletName] = useState<WalletName | null>(null);
+  const [provider, setProvider] = useState<Eip1193Provider | null>(null);
+  const [chainId, setChainId] = useState<string | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [demoStage, setDemoStage] = useState(-1);
+  const [demoRunning, setDemoRunning] = useState(false);
+  const timers = useRef<number[]>([]);
 
   const isAddress = useMemo(() => /^0x[a-fA-F0-9]{40}$/.test(address), [address]);
   const amountValid = Number(amount) > 0 && Number(amount) <= 10000;
+  const isBase = chainId?.toLowerCase() === BASE_CHAIN_ID;
 
-  async function connectWallet() {
-    if (!window.ethereum) {
-      setMessage("No browser wallet detected. You can still preview the route with the demo address.");
+  useEffect(() => {
+    if (!quote) return;
+    const update = () => setSecondsLeft(Math.max(0, Math.ceil((quote.expiresAt - Date.now()) / 1000)));
+    update();
+    const interval = window.setInterval(update, 1000);
+    return () => window.clearInterval(interval);
+  }, [quote]);
+
+  useEffect(() => () => timers.current.forEach(window.clearTimeout), []);
+
+  function providerFor(name: WalletName) {
+    if (name === "Bitget Wallet") return window.bitkeep?.ethereum;
+    const injected = window.ethereum;
+    return injected?.providers?.find((candidate) => candidate.isMetaMask) ?? (injected?.isMetaMask ? injected : undefined);
+  }
+
+  async function connectWallet(name: WalletName) {
+    const selected = providerFor(name);
+    if (!selected) {
+      setMessage(
+        name === "Bitget Wallet"
+          ? "Bitget Wallet was not detected. Install it from the official Bitget Wallet website, then reload this page."
+          : "MetaMask was not detected. Install the browser extension, then reload this page.",
+      );
+      if (name === "Bitget Wallet") window.open("https://web3.bitget.com/wallet-download?type=2", "_blank", "noopener,noreferrer");
+      setWalletMenuOpen(false);
       return;
     }
 
     try {
-      const accounts = (await window.ethereum.request({ method: "eth_requestAccounts" })) as string[];
+      const accounts = (await selected.request({ method: "eth_requestAccounts" })) as string[];
+      const currentChain = (await selected.request({ method: "eth_chainId" })) as string;
       if (accounts?.[0]) {
         setAddress(accounts[0]);
-        setMessage("Wallet connected for quote preview only.");
+        setWalletName(name);
+        setProvider(selected);
+        setChainId(currentChain);
+        setMessage(`${name} connected. The wallet is used only to select a recipient in this safe demo.`);
       }
     } catch {
-      setMessage("Wallet connection was cancelled.");
+      setMessage(`${name} connection was cancelled.`);
+    } finally {
+      setWalletMenuOpen(false);
+    }
+  }
+
+  async function switchToBase() {
+    if (!provider) return;
+    try {
+      await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: BASE_CHAIN_ID }] });
+      setChainId(BASE_CHAIN_ID);
+      setMessage("Wallet switched to Base. No transaction was sent.");
+    } catch {
+      setMessage("Network switch was cancelled. You can still use the quote-only demo.");
     }
   }
 
   async function previewRoute() {
     if (!isAddress || !amountValid) return;
+    timers.current.forEach(window.clearTimeout);
+    setDemoStage(-1);
+    setDemoRunning(false);
     setStatus("loading");
     setMessage("");
     setQuote(null);
@@ -75,114 +150,145 @@ export default function Home() {
     }
   }
 
+  function runSafeDemo() {
+    if (!quote || demoRunning) return;
+    timers.current.forEach(window.clearTimeout);
+    setDemoStage(0);
+    setDemoRunning(true);
+    DEMO_STAGES.slice(1).forEach((_, index) => {
+      const timer = window.setTimeout(() => {
+        setDemoStage(index + 1);
+        if (index === DEMO_STAGES.length - 2) setDemoRunning(false);
+      }, (index + 1) * 650);
+      timers.current.push(timer);
+    });
+  }
+
+  async function copyReceipt() {
+    if (!quote) return;
+    const receipt = [
+      "NoGas Monad — Safe Demo Receipt",
+      `Route: Base USDC → Monad USDC + MON`,
+      `Recipient: ${address}`,
+      `Input: ${quote.amountIn} USDC`,
+      `Estimated output: ${quote.amountOut} USDC`,
+      `Total route cost: ${quote.fee}`,
+      `Source gas: ${quote.sourceGas}`,
+      `Mode: SIMULATED — no transaction sent`,
+    ].join("\n");
+    await navigator.clipboard.writeText(receipt);
+    setMessage("Safe demo receipt copied.");
+  }
+
+  const demoComplete = demoStage === DEMO_STAGES.length - 1;
+
   return (
     <main>
       <header className="topbar">
-        <a className="brand" href="#top" aria-label="NoGas Monad home">
-          <span className="brand-mark">N</span>
-          <span>NoGas Monad</span>
-        </a>
+        <a className="brand" href="#top" aria-label="NoGas Monad home"><span className="brand-mark">N</span><span>NoGas Monad</span></a>
         <div className="network-pill"><span /> Base → Monad</div>
-        <button className="wallet-button" onClick={connectWallet} type="button">
-          {address === DEMO_ADDRESS ? "Connect wallet" : shortAddress(address)}
-        </button>
+        <div className="wallet-wrap">
+          <button className="wallet-button" onClick={() => setWalletMenuOpen((open) => !open)} type="button">
+            {walletName ? `${walletName} · ${shortAddress(address)}` : "Connect wallet"}
+          </button>
+          {walletMenuOpen && (
+            <div className="wallet-menu">
+              <span>SELECT WALLET</span>
+              <button type="button" onClick={() => connectWallet("MetaMask")}><b className="wallet-logo fox">M</b><span><strong>MetaMask</strong><small>Browser extension</small></span></button>
+              <button type="button" onClick={() => connectWallet("Bitget Wallet")}><b className="wallet-logo bitget">B</b><span><strong>Bitget Wallet</strong><small>Extension or in-app browser</small></span></button>
+            </div>
+          )}
+        </div>
       </header>
 
       <section className="hero" id="top">
         <div className="eyebrow">GASLESS CROSS-CHAIN ONBOARDING</div>
         <h1>Bridge USDC.<br /><em>Arrive ready.</em></h1>
-        <p className="hero-copy">
-          Move USDC from Base to Monad without holding ETH on the source chain.
-          A solver sponsors execution, deducts the fee in USDC, and tops up MON at destination.
-        </p>
-        <div className="trust-row">
-          <span><b>01</b> One signature</span>
-          <span><b>02</b> Zero source gas</span>
-          <span><b>03</b> MON on arrival</span>
-        </div>
+        <p className="hero-copy">Move USDC from Base to Monad without holding ETH on the source chain. A solver sponsors execution, deducts the fee in USDC, and tops up MON at destination.</p>
+        <div className="trust-row"><span><b>01</b> One signature</span><span><b>02</b> Zero source gas</span><span><b>03</b> MON on arrival</span></div>
       </section>
 
       <section className="workspace" aria-label="Route preview">
         <div className="route-card">
-          <div className="card-heading">
-            <div>
-              <span className="section-label">ROUTE BUILDER</span>
-              <h2>Preview a gasless path</h2>
+          <div className="card-heading"><div><span className="section-label">ROUTE BUILDER</span><h2>Preview a gasless path</h2></div><span className="live-badge">LIVE QUOTE</span></div>
+
+          {walletName && (
+            <div className="wallet-state">
+              <div><span className={`status-dot ${isBase ? "ready" : "attention"}`} /><b>{walletName}</b><small>{isBase ? "Connected on Base" : `Connected on chain ${chainId ? Number.parseInt(chainId, 16) : "—"}`}</small></div>
+              {!isBase && <button type="button" onClick={switchToBase}>Switch to Base</button>}
             </div>
-            <span className="live-badge">LIVE QUOTE</span>
-          </div>
+          )}
 
           <div className="asset-panel">
             <div className="asset-label"><span>YOU SEND</span><span>BASE</span></div>
-            <div className="asset-row">
-              <input aria-label="USDC amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-              <div className="token"><span className="token-icon">$</span><b>USDC</b></div>
-            </div>
+            <div className="asset-row"><input aria-label="USDC amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /><div className="token"><span className="token-icon">$</span><b>USDC</b></div></div>
             <div className="balance">Source gas required: <strong>0 ETH</strong></div>
           </div>
-
           <div className="route-connector"><span>↓</span><div /></div>
-
           <div className="asset-panel destination">
             <div className="asset-label"><span>YOU RECEIVE</span><span>MONAD</span></div>
-            <div className="asset-row">
-              <div className="output-value">{quote?.amountOut ?? "—"}</div>
-              <div className="token"><span className="token-icon">$</span><b>USDC</b></div>
-            </div>
+            <div className="asset-row"><div className="output-value">{quote?.amountOut ?? "—"}</div><div className="token"><span className="token-icon">$</span><b>USDC</b></div></div>
             <div className="balance">Plus <strong>{quote?.topup ?? "$0.10 in MON"}</strong> for your first Monad transaction</div>
           </div>
 
-          <label className="address-field">
-            <span>RECIPIENT</span>
-            <input value={address} onChange={(e) => setAddress(e.target.value.trim())} aria-invalid={!isAddress} />
-          </label>
-
-          <button className="primary-action" type="button" onClick={previewRoute} disabled={status === "loading" || !isAddress || !amountValid}>
-            {status === "loading" ? "Finding sponsored route…" : "Preview live route"}
-            <span>→</span>
-          </button>
-          <p className="simulation-note">Quote-only demo. No signature is requested and no transaction is sent.</p>
+          <label className="address-field"><span>RECIPIENT</span><input value={address} onChange={(e) => setAddress(e.target.value.trim())} aria-invalid={!isAddress} /></label>
+          <button className="primary-action" type="button" onClick={previewRoute} disabled={status === "loading" || !isAddress || !amountValid}>{status === "loading" ? "Finding sponsored route…" : "Preview live route"}<span>→</span></button>
+          <p className="simulation-note">Quote-only. No signature is requested and no transaction is sent.</p>
           {message && <p className={`message ${status === "error" ? "error" : ""}`}>{message}</p>}
         </div>
 
         <aside className="explain-card">
-          <span className="section-label">HOW IT WORKS</span>
-          <h2>The gas still exists.<br />You just don’t need ETH.</h2>
+          <span className="section-label">HOW IT WORKS</span><h2>The gas still exists.<br />You just don’t need ETH.</h2>
           <ol>
             <li><span>1</span><div><b>Sign a USDC permit</b><p>An off-chain authorization replaces the source-chain transaction.</p></div></li>
             <li><span>2</span><div><b>Solver executes the route</b><p>The relayer pays gas and takes a transparent fee in USDC.</p></div></li>
             <li><span>3</span><div><b>Land with MON</b><p>Receive USDC plus a small native-gas top-up on Monad.</p></div></li>
           </ol>
-          <div className="boundary">
-            <span className="shield">✓</span>
-            <p><b>Safety boundary</b><br />No private key, no hidden approval, no transaction in this prototype.</p>
-          </div>
+          <div className="boundary"><span className="shield">✓</span><p><b>Safety boundary</b><br />Wallet connection only selects an address. The prototype never requests a private key, signature, approval, or transaction.</p></div>
         </aside>
       </section>
 
       {quote && (
         <section className="quote-result" aria-live="polite">
-          <div className="result-title"><span>ROUTE FOUND</span><b>{quote.source === "relay" ? "Relay live quote" : "Demonstration estimate"}</b></div>
+          <div className="result-title">
+            <div><span>ROUTE FOUND</span><b>{quote.source === "relay" ? "Relay live quote" : "Offline demonstration estimate"}</b></div>
+            <div className={`quote-clock ${secondsLeft === 0 ? "expired" : ""}`}>{secondsLeft > 0 ? `Refreshes in ${secondsLeft}s` : "Quote expired"}</div>
+          </div>
           <div className="metrics">
-            <div><span>INPUT</span><b>{quote.amountIn} USDC</b></div>
-            <div><span>EST. OUTPUT</span><b>{quote.amountOut} USDC</b></div>
-            <div><span>FEES</span><b>{quote.fee}</b></div>
-            <div><span>ETA</span><b>{quote.eta}</b></div>
+            <div><span>INPUT</span><b>{quote.amountIn} USDC</b></div><div><span>EST. OUTPUT</span><b>{quote.amountOut} USDC</b></div><div><span>TOTAL ROUTE COST</span><b>{quote.fee}</b></div><div><span>ETA</span><b>{quote.eta}</b></div>
           </div>
+          <div className="fee-detail"><span><b>Source gas</b>{quote.sourceGas}</span><span><b>Destination top-up</b>{quote.topupCost}</span><span><b>Quoted</b>{formatTime(quote.quotedAt)}</span></div>
           <div className="step-strip">
-            {quote.steps.map((step, index) => (
-              <div className="step" key={`${step.title}-${index}`}>
-                <span>{String(index + 1).padStart(2, "0")}</span><div><b>{step.title}</b><p>{step.description}</p></div>
-              </div>
-            ))}
+            {quote.steps.map((step, index) => <div className="step" key={`${step.title}-${index}`}><span>{String(index + 1).padStart(2, "0")}</span><div><b>{step.title}</b><p>{step.description}</p></div></div>)}
           </div>
+          <div className="result-actions">
+            <button className="secondary-action" type="button" onClick={previewRoute}>Refresh quote</button>
+            <button className="primary-action compact" type="button" onClick={runSafeDemo} disabled={demoRunning}>{demoRunning ? "Simulating route…" : demoComplete ? "Run again" : "Run safe demo"}<span>→</span></button>
+          </div>
+
+          {demoStage >= 0 && (
+            <div className="demo-console">
+              <div className="demo-head"><div><span className="section-label">SAFE DEMO</span><h3>Intent execution timeline</h3></div><span className="simulation-chip">SIMULATED</span></div>
+              <div className="timeline">
+                {DEMO_STAGES.map((stage, index) => (
+                  <div className={`timeline-item ${index < demoStage ? "complete" : index === demoStage ? "active" : ""}`} key={stage.title}>
+                    <span className="timeline-marker">{index < demoStage || demoComplete ? "✓" : index + 1}</span><div><b>{stage.title}</b><p>{stage.description}</p></div>
+                  </div>
+                ))}
+              </div>
+              {demoComplete && (
+                <div className="receipt">
+                  <div className="receipt-head"><div><span>DEMO RECEIPT</span><b>Route fulfilled</b></div><button type="button" onClick={copyReceipt}>Copy receipt</button></div>
+                  <div className="receipt-grid"><span><small>ROUTE</small><b>Base → Monad</b></span><span><small>RECIPIENT</small><b>{shortAddress(address)}</b></span><span><small>DELIVERY</small><b>{quote.amountOut} USDC + MON</b></span><span><small>SOURCE GAS</small><b>{quote.sourceGas}</b></span></div>
+                  <p>This is a deterministic product demonstration. No wallet signature was requested and no assets moved.</p>
+                </div>
+              )}
+            </div>
+          )}
         </section>
       )}
 
-      <footer>
-        <span>NoGas Monad · Monad Playground 2026</span>
-        <span>Powered by Relay route infrastructure</span>
-      </footer>
+      <footer><span>NoGas Monad · Monad Playground 2026</span><span>Powered by Relay route infrastructure</span></footer>
     </main>
   );
 }
