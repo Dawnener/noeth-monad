@@ -21,6 +21,15 @@ test("supports MetaMask and the official Bitget Wallet EVM provider", async () =
   assert.match(page, /eth_requestAccounts/);
   assert.match(page, /wallet_switchEthereumChain/);
   assert.match(page, /Bitget Wallet/);
+  assert.match(page, /https:\/\/bkcode\.vip\?action=dapp&url=/);
+});
+
+test("adds read-only wallet preflight and a judge demo", async () => {
+  const page = await source("app/page.tsx");
+  assert.match(page, /method: "eth_call"/);
+  assert.match(page, /Base USDC balance/);
+  assert.match(page, /Run 30-second Judge Demo/);
+  assert.match(page, /autoDemo: true/);
 });
 
 test("quote response exposes freshness and transparent gas details", async () => {

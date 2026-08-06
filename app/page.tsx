@@ -34,6 +34,7 @@ type WalletName = "MetaMask" | "Bitget Wallet";
 
 const DEMO_ADDRESS = "0x000000000000000000000000000000000000dEaD";
 const BASE_CHAIN_ID = "0x2105";
+const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 const DEMO_STAGES = [
   { title: "Quote confirmed", description: "The latest Base → Monad route is locked for this simulation." },
   { title: "Permit prepared", description: "An exact-amount USDC authorization is prepared without spending ETH." },
@@ -49,6 +50,12 @@ function formatTime(timestamp: number) {
   return new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(timestamp);
 }
 
+function formatUsdcBalance(units: bigint) {
+  const whole = units / 1_000_000n;
+  const decimals = (units % 1_000_000n).toString().padStart(6, "0").slice(0, 2);
+  return `${whole.toLocaleString()}.${decimals}`;
+}
+
 export default function Home() {
   const [address, setAddress] = useState(DEMO_ADDRESS);
   const [amount, setAmount] = useState("25");
@@ -62,11 +69,21 @@ export default function Home() {
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [demoStage, setDemoStage] = useState(-1);
   const [demoRunning, setDemoRunning] = useState(false);
+  const [judgeMode, setJudgeMode] = useState(false);
+  const [balanceUnits, setBalanceUnits] = useState<bigint | null>(null);
+  const [balanceOwner, setBalanceOwner] = useState<string | null>(null);
+  const [balanceStatus, setBalanceStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const timers = useRef<number[]>([]);
 
   const isAddress = useMemo(() => /^0x[a-fA-F0-9]{40}$/.test(address), [address]);
   const amountValid = Number(amount) > 0 && Number(amount) <= 10000;
   const isBase = chainId?.toLowerCase() === BASE_CHAIN_ID;
+  const amountUnits = useMemo(() => BigInt(Math.max(0, Math.round((Number(amount) || 0) * 1_000_000))), [amount]);
+  const balanceRelevant = Boolean(provider && isBase && isAddress && address !== DEMO_ADDRESS);
+  const balanceIsCurrent = balanceRelevant && balanceOwner?.toLowerCase() === address.toLowerCase();
+  const shownBalanceStatus = balanceRelevant ? (balanceIsCurrent ? balanceStatus : "loading") : "idle";
+  const shownBalanceUnits = balanceIsCurrent ? balanceUnits : null;
+  const hasEnoughUsdc = shownBalanceUnits === null ? null : shownBalanceUnits >= amountUnits;
 
   useEffect(() => {
     if (!quote) return;
@@ -77,6 +94,46 @@ export default function Home() {
   }, [quote]);
 
   useEffect(() => () => timers.current.forEach(window.clearTimeout), []);
+
+  useEffect(() => {
+    if (!provider?.on) return;
+    const handleChainChanged = (...args: unknown[]) => setChainId(typeof args[0] === "string" ? args[0] : null);
+    const handleAccountsChanged = (...args: unknown[]) => {
+      const accounts = Array.isArray(args[0]) ? args[0] : [];
+      if (typeof accounts[0] === "string") setAddress(accounts[0]);
+    };
+    provider.on("chainChanged", handleChainChanged);
+    provider.on("accountsChanged", handleAccountsChanged);
+    return () => {
+      provider.removeListener?.("chainChanged", handleChainChanged);
+      provider.removeListener?.("accountsChanged", handleAccountsChanged);
+    };
+  }, [provider]);
+
+  useEffect(() => {
+    if (!provider || !isBase || !isAddress || address === DEMO_ADDRESS) {
+      return;
+    }
+    let active = true;
+    async function readBalance() {
+      try {
+        const data = `0x70a08231${address.slice(2).padStart(64, "0")}`;
+        const result = (await provider?.request({ method: "eth_call", params: [{ to: BASE_USDC, data }, "latest"] })) as string;
+        if (active) {
+          setBalanceUnits(BigInt(result));
+          setBalanceOwner(address);
+          setBalanceStatus("ready");
+        }
+      } catch {
+        if (active) {
+          setBalanceOwner(address);
+          setBalanceStatus("error");
+        }
+      }
+    }
+    void readBalance();
+    return () => { active = false; };
+  }, [provider, isBase, isAddress, address]);
 
   function providerFor(name: WalletName) {
     if (name === "Bitget Wallet") return window.bitkeep?.ethereum;
@@ -125,8 +182,29 @@ export default function Home() {
     }
   }
 
-  async function previewRoute() {
-    if (!isAddress || !amountValid) return;
+  function openBitgetMobile() {
+    const deepLink = `https://bkcode.vip?action=dapp&url=${encodeURIComponent(window.location.href)}`;
+    window.open(deepLink, "_blank", "noopener,noreferrer");
+    setWalletMenuOpen(false);
+  }
+
+  function beginTimeline() {
+    timers.current.forEach(window.clearTimeout);
+    setDemoStage(0);
+    setDemoRunning(true);
+    DEMO_STAGES.slice(1).forEach((_, index) => {
+      const timer = window.setTimeout(() => {
+        setDemoStage(index + 1);
+        if (index === DEMO_STAGES.length - 2) setDemoRunning(false);
+      }, (index + 1) * 650);
+      timers.current.push(timer);
+    });
+  }
+
+  async function previewRoute(options?: { address?: string; amount?: string; autoDemo?: boolean }) {
+    const routeAddress = options?.address ?? address;
+    const routeAmount = options?.amount ?? amount;
+    if (!/^0x[a-fA-F0-9]{40}$/.test(routeAddress) || !(Number(routeAmount) > 0 && Number(routeAmount) <= 10000)) return;
     timers.current.forEach(window.clearTimeout);
     setDemoStage(-1);
     setDemoRunning(false);
@@ -138,12 +216,16 @@ export default function Home() {
       const response = await fetch("/api/quote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ address, amount }),
+        body: JSON.stringify({ address: routeAddress, amount: routeAmount }),
       });
       const data = (await response.json()) as QuoteResult & { error?: string };
       if (!response.ok) throw new Error(data.error || "Quote unavailable");
       setQuote(data);
       setStatus("success");
+      if (options?.autoDemo) {
+        beginTimeline();
+        window.setTimeout(() => document.querySelector(".quote-result")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
+      }
     } catch (error) {
       setStatus("error");
       setMessage(error instanceof Error ? error.message : "Could not load a route.");
@@ -152,16 +234,15 @@ export default function Home() {
 
   function runSafeDemo() {
     if (!quote || demoRunning) return;
-    timers.current.forEach(window.clearTimeout);
-    setDemoStage(0);
-    setDemoRunning(true);
-    DEMO_STAGES.slice(1).forEach((_, index) => {
-      const timer = window.setTimeout(() => {
-        setDemoStage(index + 1);
-        if (index === DEMO_STAGES.length - 2) setDemoRunning(false);
-      }, (index + 1) * 650);
-      timers.current.push(timer);
-    });
+    beginTimeline();
+  }
+
+  function runJudgeDemo() {
+    setJudgeMode(true);
+    setAddress(DEMO_ADDRESS);
+    setAmount("25");
+    setMessage("Judge Demo uses a demonstration recipient and never requests a wallet signature.");
+    void previewRoute({ address: DEMO_ADDRESS, amount: "25", autoDemo: true });
   }
 
   async function copyReceipt() {
@@ -196,6 +277,7 @@ export default function Home() {
               <span>SELECT WALLET</span>
               <button type="button" onClick={() => connectWallet("MetaMask")}><b className="wallet-logo fox">M</b><span><strong>MetaMask</strong><small>Browser extension</small></span></button>
               <button type="button" onClick={() => connectWallet("Bitget Wallet")}><b className="wallet-logo bitget">B</b><span><strong>Bitget Wallet</strong><small>Extension or in-app browser</small></span></button>
+              <button className="mobile-wallet-link" type="button" onClick={openBitgetMobile}><b className="wallet-logo mobile">↗</b><span><strong>Open in Bitget mobile</strong><small>Launch this DApp in the wallet</small></span></button>
             </div>
           )}
         </div>
@@ -206,6 +288,7 @@ export default function Home() {
         <h1>Bridge USDC.<br /><em>Arrive ready.</em></h1>
         <p className="hero-copy">Move USDC from Base to Monad without holding ETH on the source chain. A solver sponsors execution, deducts the fee in USDC, and tops up MON at destination.</p>
         <div className="trust-row"><span><b>01</b> One signature</span><span><b>02</b> Zero source gas</span><span><b>03</b> MON on arrival</span></div>
+        <div className="judge-row"><button type="button" onClick={runJudgeDemo}>▶ Run 30-second Judge Demo</button><span>Live quote · automatic simulation · no wallet required</span></div>
       </section>
 
       <section className="workspace" aria-label="Route preview">
@@ -232,7 +315,14 @@ export default function Home() {
           </div>
 
           <label className="address-field"><span>RECIPIENT</span><input value={address} onChange={(e) => setAddress(e.target.value.trim())} aria-invalid={!isAddress} /></label>
-          <button className="primary-action" type="button" onClick={previewRoute} disabled={status === "loading" || !isAddress || !amountValid}>{status === "loading" ? "Finding sponsored route…" : "Preview live route"}<span>→</span></button>
+          {walletName && (
+            <div className="preflight" aria-label="Wallet preflight checks">
+              <div className={isBase ? "pass" : "warn"}><span>{isBase ? "✓" : "!"}</span><p><b>Source network</b><small>{isBase ? "Base is selected" : "Switch to Base before execution"}</small></p></div>
+              <div className={hasEnoughUsdc === false ? "fail" : shownBalanceStatus === "ready" ? "pass" : "pending"}><span>{shownBalanceStatus === "loading" ? "…" : hasEnoughUsdc === false ? "!" : shownBalanceStatus === "ready" ? "✓" : "—"}</span><p><b>Base USDC balance</b><small>{shownBalanceStatus === "loading" ? "Reading safely…" : shownBalanceStatus === "ready" && shownBalanceUnits !== null ? `${formatUsdcBalance(shownBalanceUnits)} USDC${hasEnoughUsdc === false ? " · insufficient" : ""}` : isBase ? "Balance unavailable" : "Available after switching to Base"}</small></p></div>
+              <div className={isAddress ? "pass" : "fail"}><span>{isAddress ? "✓" : "!"}</span><p><b>Recipient</b><small>{isAddress ? "Valid EVM address" : "Address is invalid"}</small></p></div>
+            </div>
+          )}
+          <button className="primary-action" type="button" onClick={() => void previewRoute()} disabled={status === "loading" || !isAddress || !amountValid}>{status === "loading" ? "Finding sponsored route…" : "Preview live route"}<span>→</span></button>
           <p className="simulation-note">Quote-only. No signature is requested and no transaction is sent.</p>
           {message && <p className={`message ${status === "error" ? "error" : ""}`}>{message}</p>}
         </div>
@@ -250,6 +340,7 @@ export default function Home() {
 
       {quote && (
         <section className="quote-result" aria-live="polite">
+          {judgeMode && <div className="judge-banner"><b>JUDGE DEMO</b><span>Showing the complete user journey with a live route quote and simulated execution.</span><button type="button" onClick={() => setJudgeMode(false)}>Exit</button></div>}
           <div className="result-title">
             <div><span>ROUTE FOUND</span><b>{quote.source === "relay" ? "Relay live quote" : "Offline demonstration estimate"}</b></div>
             <div className={`quote-clock ${secondsLeft === 0 ? "expired" : ""}`}>{secondsLeft > 0 ? `Refreshes in ${secondsLeft}s` : "Quote expired"}</div>
@@ -262,7 +353,7 @@ export default function Home() {
             {quote.steps.map((step, index) => <div className="step" key={`${step.title}-${index}`}><span>{String(index + 1).padStart(2, "0")}</span><div><b>{step.title}</b><p>{step.description}</p></div></div>)}
           </div>
           <div className="result-actions">
-            <button className="secondary-action" type="button" onClick={previewRoute}>Refresh quote</button>
+            <button className="secondary-action" type="button" onClick={() => void previewRoute()}>Refresh quote</button>
             <button className="primary-action compact" type="button" onClick={runSafeDemo} disabled={demoRunning}>{demoRunning ? "Simulating route…" : demoComplete ? "Run again" : "Run safe demo"}<span>→</span></button>
           </div>
 

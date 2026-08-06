@@ -16,6 +16,9 @@ The current prototype provides:
 - an explicit `0 ETH` source-gas requirement;
 - a destination MON top-up included in the route;
 - MetaMask and Bitget Wallet address selection;
+- read-only Base USDC balance and route preflight checks;
+- a Bitget Wallet mobile Deeplink that opens the DApp inside the wallet;
+- a one-click 30-second Judge Demo with a live quote and automatic safe simulation;
 - quote age, expiry, route cost, and gas-top-up details;
 - a deterministic safe-demo timeline and copyable receipt;
 - a strict no-signing boundary: the prototype never requests a permit, approval, or transaction.
@@ -45,6 +48,7 @@ Live execution is intentionally reserved for a later milestone that must add exa
 - Relay Quote API (`/quote/v2`)
 - Standard EIP-1193 providers for MetaMask
 - Bitget Wallet EVM provider (`window.bitkeep.ethereum`)
+- Bitget Wallet BKConnect Deeplink for mobile handoff
 
 ## Run locally
 
