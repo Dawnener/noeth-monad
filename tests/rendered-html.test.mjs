@@ -46,3 +46,17 @@ test("documents the MVP and its non-custodial limits", async () => {
   assert.match(readme, /MetaMask and Bitget Wallet/);
   assert.match(readme, /quote and product-demonstration experience, not live asset execution/);
 });
+
+test("publishes a visible and machine-readable authorship record", async () => {
+  const page = await source("app/page.tsx");
+  const layout = await source("app/layout.tsx");
+  const readme = await source("README.md");
+  const provenance = JSON.parse(await source("public/provenance.json"));
+  assert.match(page, /Original concept &amp; prototype by Dawnener/);
+  assert.match(page, /View creation record/);
+  assert.match(layout, /creator: "Dawnener"/);
+  assert.match(layout, /robots: \{ index: false, follow: false \}/);
+  assert.match(readme, /Authorship and provenance/);
+  assert.equal(provenance.creator, "Dawnener");
+  assert.equal(provenance.project, "NoGas Monad");
+});

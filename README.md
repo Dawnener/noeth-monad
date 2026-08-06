@@ -73,3 +73,9 @@ pnpm test
 - Current: live quote + safe interactive demo
 - Next: reviewed live-execution flow with exact authorization and status tracking
 - Out of scope today: custody, private keys, hidden approvals, and automatic transaction submission
+
+## Authorship and provenance
+
+NoGas Monad's original product concept, project name, interface copy, interaction design, and prototype documentation are claimed by Dawnener. The public demo includes a machine-readable creation record at `/provenance.json`; its Git history and Mojo Event 14 submission provide additional dated development records.
+
+© 2026 Dawnener. All rights reserved. No permission is granted to reproduce or redistribute the original project materials except where a third-party dependency's own license expressly applies. Relay, Base, Monad, MetaMask, and Bitget Wallet remain the property of their respective owners.

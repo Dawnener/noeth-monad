@@ -379,7 +379,18 @@ export default function Home() {
         </section>
       )}
 
-      <footer><span>NoGas Monad · Monad Playground 2026</span><span>Powered by Relay route infrastructure</span></footer>
+      <footer>
+        <div className="provenance-copy">
+          <span className="section-label">PROJECT PROVENANCE</span>
+          <b>Original concept &amp; prototype by Dawnener</b>
+          <p>Created for Mojo Event 14 · First public authorship record: 2026</p>
+        </div>
+        <div className="footer-meta">
+          <span>© 2026 Dawnener. All rights reserved.</span>
+          <a href="/provenance.json">View creation record ↗</a>
+          <small>Relay, Base, Monad, and wallet names belong to their respective owners.</small>
+        </div>
+      </footer>
     </main>
   );
 }
