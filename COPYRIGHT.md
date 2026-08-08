@@ -1,6 +1,6 @@
-# NoGas Monad — Authorship Notice
+# NoETH Monad — Authorship Notice
 
-NoGas Monad's original product concept, project name, interface copy, interaction design, and prototype documentation are claimed by **Dawnener**.
+NoETH Monad's original product concept, project name, interface copy, interaction design, and prototype documentation are claimed by **Dawnener**.
 
 **Creation record:** 2026  
 **Public authorship record added:** 2026-08-06 (Asia/Hong_Kong)  

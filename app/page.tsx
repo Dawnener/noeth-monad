@@ -248,7 +248,7 @@ export default function Home() {
   async function copyReceipt() {
     if (!quote) return;
     const receipt = [
-      "NoGas Monad — Safe Demo Receipt",
+      "NoETH Monad — Safe Demo Receipt",
       `Route: Base USDC → Monad USDC + MON`,
       `Recipient: ${address}`,
       `Input: ${quote.amountIn} USDC`,
@@ -266,7 +266,7 @@ export default function Home() {
   return (
     <main>
       <header className="topbar">
-        <a className="brand" href="#top" aria-label="NoGas Monad home"><span className="brand-mark">N</span><span>NoGas Monad</span></a>
+        <a className="brand" href="#top" aria-label="NoETH Monad home"><span className="brand-mark">N</span><span>NoETH Monad</span></a>
         <div className="network-pill"><span /> Base → Monad</div>
         <div className="wallet-wrap">
           <button className="wallet-button" onClick={() => setWalletMenuOpen((open) => !open)} type="button">
@@ -284,16 +284,16 @@ export default function Home() {
       </header>
 
       <section className="hero" id="top">
-        <div className="eyebrow">GASLESS CROSS-CHAIN ONBOARDING</div>
+        <div className="eyebrow">NO SOURCE ETH · CROSS-CHAIN ONBOARDING</div>
         <h1>Bridge USDC.<br /><em>Arrive ready.</em></h1>
         <p className="hero-copy">Move USDC from Base to Monad without holding ETH on the source chain. A solver sponsors execution, deducts the fee in USDC, and tops up MON at destination.</p>
-        <div className="trust-row"><span><b>01</b> One signature</span><span><b>02</b> Zero source gas</span><span><b>03</b> MON on arrival</span></div>
+        <div className="trust-row"><span><b>01</b> One route</span><span><b>02</b> Zero source ETH</span><span><b>03</b> MON on arrival</span></div>
         <div className="judge-row"><button type="button" onClick={runJudgeDemo}>▶ Run 30-second Judge Demo</button><span>Live quote · automatic simulation · no wallet required</span></div>
       </section>
 
       <section className="workspace" aria-label="Route preview">
         <div className="route-card">
-          <div className="card-heading"><div><span className="section-label">ROUTE BUILDER</span><h2>Preview a gasless path</h2></div><span className="live-badge">LIVE QUOTE</span></div>
+          <div className="card-heading"><div><span className="section-label">ROUTE BUILDER</span><h2>Preview a sponsored path</h2></div><span className="live-badge">LIVE QUOTE</span></div>
 
           {walletName && (
             <div className="wallet-state">
@@ -378,6 +378,60 @@ export default function Home() {
           )}
         </section>
       )}
+
+      <section className="case-study" aria-labelledby="why-monad-title">
+        <div className="case-heading">
+          <div>
+            <span className="section-label">WHY THIS MATTERS</span>
+            <h2 id="why-monad-title">One route instead of two gas-token detours.</h2>
+          </div>
+          <p>NoETH Monad removes the cold-start problem on both sides of a bridge: no ETH is required on Base, and the user arrives with MON for the first Monad action.</p>
+        </div>
+        <div className="journey-grid">
+          <article className="journey old-journey">
+            <span className="journey-tag">TYPICAL ONBOARDING</span>
+            <ol>
+              <li><b>1</b><span>Hold USDC but discover ETH is required</span></li>
+              <li><b>2</b><span>Buy or withdraw ETH to Base</span></li>
+              <li><b>3</b><span>Bridge USDC to Monad</span></li>
+              <li><b>4</b><span>Acquire MON before using a DApp</span></li>
+            </ol>
+            <strong>Two native tokens before the first useful action</strong>
+          </article>
+          <article className="journey new-journey">
+            <span className="journey-tag">NOETH MONAD</span>
+            <ol>
+              <li><b>1</b><span>Choose Base USDC and a Monad recipient</span></li>
+              <li><b>2</b><span>Review a solver-sponsored quote</span></li>
+              <li><b>3</b><span>Arrive with USDC + a MON gas top-up</span></li>
+            </ol>
+            <strong>Ready for the first Monad transaction</strong>
+          </article>
+        </div>
+      </section>
+
+      <section className="architecture" aria-labelledby="architecture-title">
+        <div className="architecture-copy">
+          <span className="section-label">VERIFIABLE ARCHITECTURE</span>
+          <h2 id="architecture-title">The gas is sponsored, not hidden.</h2>
+          <p>The prototype requests a live route from Relay and makes every boundary visible. A solver would pay source-chain gas; route costs are reflected in USDC; the destination includes native MON.</p>
+          <div className="proof-list">
+            <span><b>LIVE</b> Relay quote and expiry</span>
+            <span><b>READ-ONLY</b> Wallet address and Base USDC balance</span>
+            <span><b>SIMULATED</b> Intent timeline and receipt</span>
+            <span><b>NOT IMPLEMENTED</b> Permit signing and broadcasting</span>
+          </div>
+        </div>
+        <div className="architecture-flow" role="img" aria-label="NoETH Monad architecture flow from wallet through quote API and solver to Monad">
+          <div className="flow-node"><small>USER</small><b>Wallet</b><span>Base USDC</span></div>
+          <div className="flow-arrow"><span>address + balance</span>→</div>
+          <div className="flow-node accent"><small>PRODUCT</small><b>NoETH Monad</b><span>Quote + safeguards</span></div>
+          <div className="flow-arrow"><span>/quote/v2</span>→</div>
+          <div className="flow-node"><small>ROUTE</small><b>Relay solver</b><span>Sponsored execution</span></div>
+          <div className="flow-arrow"><span>delivery</span>→</div>
+          <div className="flow-node destination-node"><small>DESTINATION</small><b>Monad</b><span>USDC + MON</span></div>
+        </div>
+      </section>
 
       <footer>
         <div className="provenance-copy">

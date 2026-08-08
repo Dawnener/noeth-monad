@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import "./globals.css";
 
-const title = "NoGas Monad — Bridge USDC without source-chain ETH";
-const description = "Preview a gasless USDC route from Base to Monad and arrive with native MON for your first transaction.";
+const title = "NoETH Monad — Bridge USDC without source-chain ETH";
+const description = "Preview a solver-sponsored USDC route from Base to Monad and arrive with native MON for your first transaction.";
 
 export async function generateMetadata(): Promise<Metadata> {
   const requestHeaders = await headers();
@@ -22,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
     robots: { index: false, follow: false },
     other: { copyright: "© 2026 Dawnener. All rights reserved." },
     icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" },
-    openGraph: { title, description, type: "website", images: [{ url: image, width: 1536, height: 868 }] },
+    openGraph: { title, description, type: "website", images: [{ url: image, width: 1536, height: 1024 }] },
     twitter: { card: "summary_large_image", title, description, images: [image] },
   };
 }

@@ -43,8 +43,30 @@ test("quote response exposes freshness and transparent gas details", async () =>
 
 test("documents the MVP and its non-custodial limits", async () => {
   const readme = await source("README.md");
-  assert.match(readme, /MetaMask and Bitget Wallet/);
-  assert.match(readme, /quote and product-demonstration experience, not live asset execution/);
+  assert.match(readme, /MetaMask 与 Bitget Wallet/);
+  assert.match(readme, /live quote \+ interactive simulation/);
+  assert.match(readme, /不请求 permit、approval 或交易签名/);
+});
+
+test("describes source-ETH removal without claiming gas disappears", async () => {
+  const page = await source("app/page.tsx");
+  const readme = await source("README.md");
+  const copy = `${page}\n${readme}`;
+  assert.match(copy, /NoETH Monad/);
+  assert.match(copy, /solver/);
+  assert.match(copy, /Gas 没有消失/);
+  assert.doesNotMatch(page, /NoGas/);
+  assert.doesNotMatch(copy, /\b(?:gasless|zero gas|free gas)\b/i);
+});
+
+test("explains why Monad and separates evidence levels", async () => {
+  const page = await source("app/page.tsx");
+  const architecture = await source("docs/ARCHITECTURE.md");
+  assert.match(page, /One route instead of two gas-token detours/);
+  assert.match(page, /LIVE.*Relay quote and expiry/s);
+  assert.match(page, /NOT IMPLEMENTED.*Permit signing and broadcasting/s);
+  assert.match(architecture, /Monad mainnet, chain ID `143`/);
+  assert.match(architecture, /No claim of completed execution/);
 });
 
 test("publishes a visible and machine-readable authorship record", async () => {
@@ -56,7 +78,7 @@ test("publishes a visible and machine-readable authorship record", async () => {
   assert.match(page, /View creation record/);
   assert.match(layout, /creator: "Dawnener"/);
   assert.match(layout, /robots: \{ index: false, follow: false \}/);
-  assert.match(readme, /Authorship and provenance/);
+  assert.match(readme, /作者与许可/);
   assert.equal(provenance.creator, "Dawnener");
-  assert.equal(provenance.project, "NoGas Monad");
+  assert.equal(provenance.project, "NoETH Monad");
 });
