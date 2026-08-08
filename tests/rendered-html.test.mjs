@@ -74,11 +74,23 @@ test("publishes a visible and machine-readable authorship record", async () => {
   const layout = await source("app/layout.tsx");
   const readme = await source("README.md");
   const provenance = JSON.parse(await source("public/provenance.json"));
-  assert.match(page, /Original concept &amp; prototype by Dawnener/);
+  assert.match(page, /Original concept & prototype by Dawnener/);
   assert.match(page, /View creation record/);
   assert.match(layout, /creator: "Dawnener"/);
   assert.match(layout, /robots: \{ index: false, follow: false \}/);
   assert.match(readme, /作者与许可/);
   assert.equal(provenance.creator, "Dawnener");
   assert.equal(provenance.project, "NoETH Monad");
+});
+
+test("offers a persistent English and Chinese language switch", async () => {
+  const page = await source("app/page.tsx");
+  const styles = await source("app/globals.css");
+  assert.match(page, /type Language = "en" \| "zh"/);
+  assert.match(page, /noeth-language/);
+  assert.match(page, /document\.documentElement\.lang/);
+  assert.match(page, /切换为中文/);
+  assert.match(page, /跨链 USDC/);
+  assert.match(page, /className="language-toggle"/);
+  assert.match(styles, /\.language-toggle/);
 });
