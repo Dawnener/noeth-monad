@@ -177,6 +177,11 @@ const ZH_COPY: Record<string, string> = {
   "A solver pays source gas and fulfills the cross-chain route.": "Solver 支付源链 Gas 并完成跨链路径。",
   "Destination delivery": "目标链交付",
   "Receive USDC and native MON on Monad.": "在 Monad 收到 USDC 与原生 MON。",
+  "SPONSORED INTENT": "代付意图",
+  "SOURCE": "源链",
+  "DESTINATION READY": "目标链就绪",
+  "SOURCE ETH HELD": "持有的源链 ETH",
+  "ARRIVAL TOP-UP": "抵达补充",
 };
 const DEMO_STAGES = [
   { title: "Quote confirmed", description: "The latest Base → Monad route is locked for this simulation." },
@@ -460,11 +465,26 @@ export default function Home() {
       </header>
 
       <section className="hero" id="top">
-        <div className="eyebrow">{tr("NO SOURCE ETH · CROSS-CHAIN ONBOARDING")}</div>
-        <h1>{tr("Bridge USDC.")}<br /><em>{tr("Arrive ready.")}</em></h1>
-        <p className="hero-copy">{tr("Move USDC from Base to Monad without holding ETH on the source chain. A solver sponsors execution, deducts the fee in USDC, and tops up MON at destination.")}</p>
-        <div className="trust-row"><span><b>01</b> {tr("One route")}</span><span><b>02</b> {tr("Zero source ETH")}</span><span><b>03</b> {tr("MON on arrival")}</span></div>
-        <div className="judge-row"><button type="button" onClick={runJudgeDemo}>{tr("▶ Run 30-second Judge Demo")}</button><span>{tr("Live quote · automatic simulation · no wallet required")}</span></div>
+        <div className="hero-layout">
+          <div className="hero-content">
+            <div className="eyebrow">{tr("NO SOURCE ETH · CROSS-CHAIN ONBOARDING")}</div>
+            <h1>{tr("Bridge USDC.")}<br /><em>{tr("Arrive ready.")}</em></h1>
+            <p className="hero-copy">{tr("Move USDC from Base to Monad without holding ETH on the source chain. A solver sponsors execution, deducts the fee in USDC, and tops up MON at destination.")}</p>
+            <div className="trust-row"><span><b>01</b> {tr("One route")}</span><span><b>02</b> {tr("Zero source ETH")}</span><span><b>03</b> {tr("MON on arrival")}</span></div>
+            <div className="judge-row"><button type="button" onClick={runJudgeDemo}>{tr("▶ Run 30-second Judge Demo")}</button><span>{tr("Live quote · automatic simulation · no wallet required")}</span></div>
+          </div>
+          <div className="hero-visual" aria-hidden="true">
+            <div className="visual-orbit orbit-one" />
+            <div className="visual-orbit orbit-two" />
+            <div className="route-core"><small>{tr("SPONSORED INTENT")}</small><b>NoETH</b><span>Base → Monad</span></div>
+            <div className="chain-node base-node"><small>{tr("SOURCE")}</small><b>BASE</b><span>USDC</span></div>
+            <div className="chain-node monad-node"><small>{tr("DESTINATION READY")}</small><b>MONAD</b><span>USDC + MON</span></div>
+            <div className="route-signal signal-one" />
+            <div className="route-signal signal-two" />
+            <div className="visual-stat gas-stat"><span>0 ETH</span><small>{tr("SOURCE ETH HELD")}</small></div>
+            <div className="visual-stat mon-stat"><span>+ MON</span><small>{tr("ARRIVAL TOP-UP")}</small></div>
+          </div>
+        </div>
       </section>
 
       <section className="workspace" aria-label={tr("Route preview")}>
